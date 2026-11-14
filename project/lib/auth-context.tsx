@@ -9,7 +9,7 @@ interface AuthContextValue {
   user: User | null;
   token: string | null;
   isLoading: boolean;
-  login: (email: string, password: string) => Promise<User>;
+  login: (identifier: string, password: string) => Promise<User>;
   setSession: (authToken: string, authUser: User, redirect?: boolean | string) => void;
   logout: () => void;
   updateUser: (user: Partial<User>) => void;
@@ -28,6 +28,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     worker: '/worker/dashboard',
     recruiter: '/recruiter/dashboard',
     admin: '/admin/dashboard',
+    feeder: '/feeder/dashboard',
   };
 
   useEffect(() => {
@@ -71,14 +72,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (redirect) {
       if (typeof redirect === 'string') {
         router.push(redirect);
+      } else if (authUser.mustChangePassword) {
+        // Default password (== username): force a change before anything else.
+        router.push('/change-password');
       } else {
         router.push(dashboardRoutes[authUser.role]);
       }
     }
   };
 
-  const login = async (email: string, password: string) => {
-    const { token: authToken, user: authUser } = await authApi.login(email, password);
+  const login = async (identifier: string, password: string) => {
+    const { token: authToken, user: authUser } = await authApi.login(identifier, password);
     setSession(authToken, authUser);
     return authUser;
   };

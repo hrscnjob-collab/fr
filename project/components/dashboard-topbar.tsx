@@ -22,7 +22,7 @@ import { NotificationLoginPopup } from '@/components/notification-login-popup';
 
 interface DashboardTopbarProps {
   items: NavItem[];
-  role: 'worker' | 'recruiter' | 'admin';
+  role: 'worker' | 'recruiter' | 'admin' | 'feeder';
   title: string;
   sidebarOpen?: boolean;
   onToggleSidebar?: () => void;

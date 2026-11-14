@@ -10,7 +10,7 @@ import {
 } from '@/lib/types';
 import { apiDelete, apiGet, apiPatch, apiPost } from '@/lib/api';
 
-export type BackendRole = 'super_admin' | 'recruiter' | 'worker';
+export type BackendRole = 'super_admin' | 'recruiter' | 'worker' | 'feeder';
 export type BackendJobStatus = 'draft' | 'active' | 'closed';
 export type MasterResource =
   | 'industries'
@@ -372,7 +372,8 @@ export function toUser(user: BackendUser | any, rootData?: any): User {
     explicitName = user.name;
   }
 
-  const nameToUse = explicitName || localPart(user?.email || 'User');
+  const nameToUse =
+    explicitName || (user?.email ? localPart(user.email) : user?.phone) || 'User';
 
   return {
     id: user?.id || rootData?.id || '',
@@ -383,6 +384,7 @@ export function toUser(user: BackendUser | any, rootData?: any): User {
     avatarUrl: user?.workerProfile?.profilePhotoUrl || rootData?.profilePhotoUrl || undefined,
     company: recruiterName || user?.company,
     designation: user?.role === 'super_admin' ? 'Administrator' : undefined,
+    mustChangePassword: Boolean(user?.mustChangePassword ?? rootData?.mustChangePassword),
   };
 }
 
@@ -812,12 +814,16 @@ export function toMasterDataItem(resource: MasterResource, item: BackendLookup |
 }
 
 export const authApi = {
-  async login(email: string, password: string) {
-    const result = await apiPost<{ token: string; user: BackendUser; name?: string }>('/auth/login', {
-      email,
+  // `identifier` is an email address OR a mobile number.
+  async login(identifier: string, password: string) {
+    const result = await apiPost<{ token: string; user: BackendUser; name?: string; mustChangePassword?: boolean }>('/auth/login', {
+      identifier,
       password,
     });
     return { token: result.token, user: toUser(result.user, result) };
+  },
+  changePassword(currentPassword: string, newPassword: string) {
+    return apiPost<{ message?: string }>('/auth/change-password', { currentPassword, newPassword });
   },
   async me() {
     const res = await apiGet<any>('/auth/me');

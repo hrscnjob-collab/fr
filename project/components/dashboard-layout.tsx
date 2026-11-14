@@ -11,7 +11,7 @@ import { Loader2 } from 'lucide-react';
 interface DashboardLayoutProps {
   children: ReactNode;
   items: NavItem[];
-  role: 'worker' | 'recruiter' | 'admin';
+  role: 'worker' | 'recruiter' | 'admin' | 'feeder';
   title: string;
 }
 
@@ -24,6 +24,10 @@ export function DashboardLayout({ children, items, role, title }: DashboardLayou
     if (isLoading) return;
     if (!isAuthenticated || !user) {
       router.replace('/login');
+      return;
+    }
+    if (user.mustChangePassword) {
+      router.replace('/change-password');
       return;
     }
     if (user.role !== role) {
@@ -49,7 +53,7 @@ export function DashboardLayout({ children, items, role, title }: DashboardLayou
     };
   }, []);
 
-  if (isLoading || !isAuthenticated || !user || user.role !== role) {
+  if (isLoading || !isAuthenticated || !user || user.role !== role || user.mustChangePassword) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
         <Loader2 className="h-6 w-6 animate-spin text-primary" />

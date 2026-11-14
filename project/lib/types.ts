@@ -1,4 +1,4 @@
-export type UserRole = 'worker' | 'recruiter' | 'admin';
+export type UserRole = 'worker' | 'recruiter' | 'admin' | 'feeder';
 
 export type ApplicationStatus =
   | 'applied'
@@ -24,6 +24,8 @@ export interface User {
   hasProfile?: boolean;
   firstName?: string;
   lastName?: string;
+  /** true while the account still uses its default password (feeder-created workers). */
+  mustChangePassword?: boolean;
 }
 
 export interface Job {

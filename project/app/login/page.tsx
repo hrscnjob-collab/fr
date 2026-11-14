@@ -6,7 +6,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { toast } from 'sonner';
-import { Eye, EyeOff, LogIn, Mail, Lock } from 'lucide-react';
+import { Eye, EyeOff, LogIn, UserRound, Lock } from 'lucide-react';
 import { AuthLayout } from '@/components/auth-layout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -15,7 +15,7 @@ import { useAuth } from '@/lib/auth-context';
 import { getApiErrorMessage } from '@/lib/api';
 
 const schema = z.object({
-  email: z.string().email('Enter a valid email'),
+  identifier: z.string().trim().min(1, 'Enter your email or mobile number'),
   password: z.string().min(1, 'Password is required'),
 });
 
@@ -34,10 +34,10 @@ export default function LoginPage() {
   const onSubmit = async (data: FormData) => {
     setLoading(true);
     try {
-      const user = await login(data.email, data.password);
+      const user = await login(data.identifier, data.password);
       toast.success(`Welcome back, ${user.name}`);
     } catch (error) {
-      toast.error(getApiErrorMessage(error, 'Invalid email or password'));
+      toast.error(getApiErrorMessage(error, 'Invalid email/mobile or password'));
     } finally {
       setLoading(false);
     }
@@ -46,24 +46,24 @@ export default function LoginPage() {
   return (
     <AuthLayout
       title="Sign in"
-      subtitle="Use your email and password. Your dashboard is selected automatically from your account role."
+      subtitle="Use your email or mobile number and your password. Your dashboard is selected automatically from your account role."
     >
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
         <div className="space-y-2">
-          <Label htmlFor="email">Email</Label>
+          <Label htmlFor="identifier">Email or mobile number</Label>
           <div className="relative">
-            <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <UserRound className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
-              id="email"
-              type="email"
-              placeholder="you@scnjobs.com"
-              autoComplete="email"
+              id="identifier"
+              type="text"
+              placeholder="you@scnjobs.com or 9876543210"
+              autoComplete="username"
               className="pl-10 transition-colors focus-visible:ring-primary/50"
-              {...register('email')}
+              {...register('identifier')}
             />
           </div>
-          {errors.email && (
-            <p className="text-xs text-destructive">{errors.email.message}</p>
+          {errors.identifier && (
+            <p className="text-xs text-destructive">{errors.identifier.message}</p>
           )}
         </div>
 

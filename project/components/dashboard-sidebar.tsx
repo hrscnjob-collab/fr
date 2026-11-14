@@ -19,7 +19,7 @@ export interface NavItem {
 
 interface DashboardSidebarProps {
   items: NavItem[];
-  role: 'worker' | 'recruiter' | 'admin';
+  role: 'worker' | 'recruiter' | 'admin' | 'feeder';
   isOpen?: boolean;
   onClose?: () => void;
 }
@@ -28,12 +28,14 @@ const roleLabels: Record<string, string> = {
   worker: 'Worker Portal',
   recruiter: 'Recruiter Portal',
   admin: 'Admin Panel',
+  feeder: 'Feeder Panel',
 };
 
 const roleHomeRoutes: Record<string, string> = {
   worker: '/worker/dashboard',
   recruiter: '/recruiter/dashboard',
   admin: '/admin/dashboard',
+  feeder: '/feeder/dashboard',
 };
 
 export function DashboardSidebar({ items, role, isOpen = true, onClose }: DashboardSidebarProps) {
