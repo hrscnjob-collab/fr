@@ -937,7 +937,7 @@ export default function SCNJobsLanding() {
                   <span style={{ display: "block", fontSize: 14, fontWeight: 700 }}>App Store</span>
                 </span>
               </a>
-              <a href="#" className="ghost-btn" style={{ display: "flex", alignItems: "center", gap: 10, background: "#ffffff14", border: "1px solid #ffffff30", borderRadius: 12, padding: "11px 18px", textDecoration: "none" }}>
+              <a href="https://play.google.com/store/apps/details?id=in.scnjobs.worker" target="_blank" rel="noopener noreferrer" className="ghost-btn" style={{ display: "flex", alignItems: "center", gap: 10, background: "#ffffff14", border: "1px solid #ffffff30", borderRadius: 12, padding: "11px 18px", textDecoration: "none" }}>
                 <PlayCircle size={22} color="#fff" />
                 <span style={{ color: "#fff" }}>
                   <span style={{ display: "block", fontSize: 9.5, color: "#C7C9E6" }}>GET IT ON</span>
