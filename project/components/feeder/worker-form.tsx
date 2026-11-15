@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { ArrowLeft, Loader2, Lock, Save, Trash2, Undo2 } from 'lucide-react';
+import { ArrowLeft, ExternalLink, FileText, Loader2, Lock, Save, Trash2, Undo2 } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -19,6 +19,7 @@ import { feederApi, FeederWorkerFull } from '@/lib/feeder-api';
 import { masterDataApi, workerApi, BackendLocation, BackendLookup } from '@/lib/scn-api';
 import { getApiErrorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
+import { UploadDropzone } from '@/utils/uploadthing';
 import { cn } from '@/lib/utils';
 
 /* -------------------------------------------------------------------------- */
@@ -50,6 +51,7 @@ const STEPS: StepDef[] = [
   { key: 'education', label: 'Education', fields: [] },
   { key: 'experience', label: 'Experience', fields: ['isFresher', 'totalExperienceMonths'] },
   { key: 'skills', label: 'Skills & Preferences', fields: ['skills', 'jobRoles', 'industries', 'departments', 'headline', 'summary'] },
+  { key: 'resume', label: 'Resume', fields: [] },
   { key: 'job', label: 'Job Details', fields: ['expectedSalaryMin', 'expectedSalaryMax', 'jobType', 'availability', 'workingStatus', 'noticePeriodDays', 'jobPreference'] },
 ];
 
@@ -181,6 +183,7 @@ export function WorkerForm({ workerId }: { workerId?: string }) {
   const [expDraft, setExpDraft] = useState<ExpDraft>(EMPTY_EXP);
   const [busy, setBusy] = useState(false);
   const [restored, setRestored] = useState(false);
+  const [replacingResume, setReplacingResume] = useState(false);
   const hydrated = useRef(false);
 
   const workerQuery = useQuery<FeederWorkerFull>({
@@ -360,6 +363,18 @@ export function WorkerForm({ workerId }: { workerId?: string }) {
     } finally { setBusy(false); }
   };
 
+  const removeResume = async () => {
+    setBusy(true);
+    try {
+      await feederApi.deleteResume(workerId!);
+      setReplacingResume(false);
+      await refreshWorker();
+      toast.success('Resume removed');
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, 'Could not remove resume'));
+    } finally { setBusy(false); }
+  };
+
   const removeItem = async (kind: 'edu' | 'exp', id: string) => {
     setBusy(true);
     try {
@@ -509,6 +524,46 @@ export function WorkerForm({ workerId }: { workerId?: string }) {
           </div>
         )}
 
+        {step.key === 'resume' && (
+          <div className="space-y-4">
+            <p className="text-sm text-muted-foreground">Scan or photograph the worker&apos;s paper resume and upload it here (PDF or image, up to 4 MB). It is saved immediately — no Save button needed.</p>
+            {worker?.resumeUrl && !replacingResume ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-success/30 bg-success/5 p-4">
+                <div className="flex items-center gap-3">
+                  <FileText className="h-8 w-8 text-success" />
+                  <div>
+                    <p className="font-medium">Resume uploaded</p>
+                    <a href={worker.resumeUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-primary hover:underline">View file<ExternalLink className="h-3 w-3" /></a>
+                  </div>
+                </div>
+                <div className="flex gap-2">
+                  <Button size="sm" variant="outline" disabled={busy} onClick={() => setReplacingResume(true)}>Replace</Button>
+                  <Button size="sm" variant="outline" className="text-destructive" disabled={busy} onClick={removeResume}>Remove</Button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <UploadDropzone
+                  endpoint="feederResumeUploader"
+                  headers={{
+                    Authorization: typeof window !== 'undefined' && localStorage.getItem('auth-token')
+                      ? `Bearer ${localStorage.getItem('auth-token')}`
+                      : '',
+                    'x-worker-profile-id': workerId ?? '',
+                  }}
+                  onClientUploadComplete={async () => {
+                    setReplacingResume(false);
+                    await refreshWorker();
+                    toast.success('Resume uploaded');
+                  }}
+                  onUploadError={(error: Error) => { toast.error(`Upload failed: ${error.message}`); }}
+                />
+                {replacingResume && <Button size="sm" variant="ghost" onClick={() => setReplacingResume(false)}>Cancel</Button>}
+              </div>
+            )}
+          </div>
+        )}
+
         {step.key === 'skills' && (
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Skills" hint="Separate with commas, e.g. Welding, Driving, Tally" className="sm:col-span-2"><Textarea rows={2} value={form.skills} onChange={(e) => set('skills', e.target.value)} /></Field>
@@ -537,7 +592,7 @@ export function WorkerForm({ workerId }: { workerId?: string }) {
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
           <Button variant="outline" disabled={stepIndex === 0} onClick={() => setStepIndex((i) => i - 1)}>Previous</Button>
           <div className="flex items-center gap-2">
-            {step.key !== 'education' && <SaveButton />}
+            {step.key !== 'education' && step.key !== 'resume' && <SaveButton />}
             {stepIndex < STEPS.length - 1 ? (
               <Button variant="outline" disabled={locked(STEPS[stepIndex + 1])} onClick={() => setStepIndex((i) => i + 1)}>{isNew ? 'Skip' : 'Next'}</Button>
             ) : (

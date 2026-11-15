@@ -47,6 +47,7 @@ export interface FeederWorkerFull {
   jobPreference?: string | null;
   isFresher?: boolean;
   profileComplete?: boolean;
+  resumeUrl?: string | null;
   user?: { email?: string | null; phone?: string | null };
   education?: {
     id: string;
@@ -99,6 +100,7 @@ export const feederApi = {
     apiPost<FeederWorkerFull>('/feeder/workers', data),
   updateWorker: (id: string, data: Record<string, unknown>) =>
     apiPatch<FeederWorkerFull>(`/feeder/workers/${id}`, data),
+  deleteResume: (id: string) => apiDelete(`/feeder/workers/${id}/resume`),
   addEducation: (id: string, data: Record<string, unknown>) =>
     apiPost(`/feeder/workers/${id}/education`, data),
   deleteEducation: (id: string, eduId: string) =>
