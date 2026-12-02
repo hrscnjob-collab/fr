@@ -645,11 +645,22 @@ export default function CreateJobPage() {
     [selectedQualificationIds, qualifications] // eslint-disable-line react-hooks/exhaustive-deps
   );
 
+  // watch() returns raw input strings ("2", "", "0"), so coerce before doing arithmetic;
+  // otherwise `years * 12 + months` concatenates strings (e.g. 24 + "0" -> "240").
+  const toCount = (v: unknown): number | undefined => {
+    if (v === '' || v === null || v === undefined) return undefined;
+    const n = Number(v);
+    return Number.isFinite(n) && n >= 0 ? Math.floor(n) : undefined;
+  };
+  const previewMinYears = toCount(formData.minExperienceYears);
+  const previewMinMonths = toCount(formData.minExperienceMonths);
+  const previewMaxYears = toCount(formData.maxExperienceYears);
+  const previewMaxMonths = toCount(formData.maxExperienceMonths);
+  const previewHasMax = previewMaxYears !== undefined || previewMaxMonths !== undefined;
+
   const previewExperience = formatExperienceRange(
-    (formData.minExperienceYears ?? 0) * 12 + (formData.minExperienceMonths ?? 0),
-    formData.maxExperienceYears !== undefined || formData.maxExperienceMonths !== undefined
-      ? (formData.maxExperienceYears ?? 0) * 12 + (formData.maxExperienceMonths ?? 0)
-      : null,
+    (previewMinYears ?? 0) * 12 + (previewMinMonths ?? 0),
+    previewHasMax ? (previewMaxYears ?? 0) * 12 + (previewMaxMonths ?? 0) : null,
     formData.freshersOnly
   );
 

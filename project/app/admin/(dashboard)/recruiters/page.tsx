@@ -1,8 +1,9 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Mail, Phone, Plus, Search, Trash2, User, Lock, Check, Eye, EyeOff, KeyRound, Briefcase } from 'lucide-react';
+import { Mail, Phone, Plus, Search, Trash2, User, Lock, Check, Eye, EyeOff, KeyRound, Briefcase, BarChart3 } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -203,6 +204,9 @@ export default function AdminRecruitersPage() {
                   <p className="text-lg font-semibold">{recruiter.jobsPosted}</p>
                 </div>
                 <div className="flex items-center gap-1">
+                  <Button asChild variant="outline" size="sm" className="text-xs gap-1">
+                    <Link href={`/admin/recruiter-reports/${recruiter.id}`}><BarChart3 className="h-3.5 w-3.5" />Activity</Link>
+                  </Button>
                   <Button
                     variant="outline"
                     size="sm"

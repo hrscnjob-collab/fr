@@ -5,28 +5,32 @@ import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { formatDateTime } from '@/lib/format';
 import { FeederWorkerRow } from '@/lib/feeder-api';
+import { MisWorkerRow } from '@/lib/mis-api';
 import { cn } from '@/lib/utils';
 
 interface Props {
-  rows: FeederWorkerRow[];
+  rows: (FeederWorkerRow | MisWorkerRow)[];
+  /** Show the recruiter's private note column (MIS list only). */
+  showNote?: boolean;
   /** Renders the action buttons (Edit / View) for a row. */
-  actions?: (row: FeederWorkerRow) => ReactNode;
+  actions?: (row: FeederWorkerRow & { note?: string | null }) => ReactNode;
   emptyText?: string;
 }
 
-export function FeederWorkerTable({ rows, actions, emptyText = 'No worker profiles found.' }: Props) {
+export function FeederWorkerTable({ rows, actions, showNote, emptyText = 'No worker profiles found.' }: Props) {
   if (rows.length === 0) {
     return <Card className="p-8 text-center text-sm text-muted-foreground">{emptyText}</Card>;
   }
   return (
     <Card className="overflow-x-auto">
-      <table className="w-full min-w-[640px] text-sm">
+      <table className="w-full min-w-[720px] text-sm">
         <thead>
           <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-muted-foreground">
             <th className="px-4 py-3">Name</th>
             <th className="px-4 py-3">Mobile / Email</th>
             <th className="px-4 py-3">Location</th>
             <th className="px-4 py-3">Status</th>
+            {showNote && <th className="px-4 py-3">Note</th>}
             <th className="px-4 py-3">Created</th>
             {actions && <th className="px-4 py-3 text-right">Action</th>}
           </tr>
@@ -45,6 +49,11 @@ export function FeederWorkerTable({ rows, actions, emptyText = 'No worker profil
                   {row.profileComplete ? 'Complete' : 'Incomplete'}
                 </Badge>
               </td>
+              {showNote && (
+                <td className="max-w-[220px] px-4 py-3 text-muted-foreground">
+                  {'note' in row && row.note ? <span className="line-clamp-2 text-xs" title={row.note}>{row.note}</span> : '—'}
+                </td>
+              )}
               <td className="px-4 py-3 text-muted-foreground">{formatDateTime(row.createdAt)}</td>
               {actions && <td className="px-4 py-3 text-right">{actions(row)}</td>}
             </tr>

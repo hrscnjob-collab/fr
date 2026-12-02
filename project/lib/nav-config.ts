@@ -1,4 +1,4 @@
-import { LayoutDashboard, Search, FileText, User, Briefcase, Bell, UserPlus, Users } from 'lucide-react';
+import { LayoutDashboard, Search, FileText, User, Briefcase, Bell, UserPlus, Users, ClipboardList, BarChart3 } from 'lucide-react';
 import { NavItem } from '@/components/dashboard-sidebar';
 
 export const workerNavItems: NavItem[] = [
@@ -13,12 +13,14 @@ export const recruiterNavItems: NavItem[] = [
   { label: 'Jobs', href: '/recruiter/jobs', icon: Briefcase },
   { label: 'Applications', href: '/recruiter/applications', icon: FileText },
   { label: 'Candidate Search', href: '/recruiter/workers', icon: Search },
+  { label: 'MIS', href: '/recruiter/mis', icon: ClipboardList },
 ];
 
 export const adminNavItems: NavItem[] = [
   { label: 'Dashboard', href: '/admin/dashboard', icon: LayoutDashboard },
   { label: 'Recruiters', href: '/admin/recruiters', icon: User },
   { label: 'Feeders', href: '/admin/feeders', icon: UserPlus },
+  { label: 'Recruiter Reports', href: '/admin/recruiter-reports', icon: BarChart3 },
   { label: 'Candidates', href: '/admin/workers', icon: Briefcase },
   { label: 'Applications', href: '/admin/applications', icon: FileText },
   { label: 'Jobs', href: '/admin/jobs', icon: Briefcase },

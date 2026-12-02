@@ -15,7 +15,9 @@ import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { PageHeader } from '@/components/page-header';
-import { feederApi, FeederWorkerFull } from '@/lib/feeder-api';
+import { feederApi } from '@/lib/feeder-api';
+import { misApi, MisWorkerFull } from '@/lib/mis-api';
+import { formatDateTime } from '@/lib/format';
 import { masterDataApi, workerApi, BackendLocation, BackendLookup } from '@/lib/scn-api';
 import { getApiErrorMessage } from '@/lib/api';
 import { useAuth } from '@/lib/auth-context';
@@ -32,6 +34,7 @@ const FIELDS = [
   'isFresher', 'totalExperienceMonths',
   'skills', 'jobRoles', 'industries', 'departments', 'headline', 'summary',
   'expectedSalaryMin', 'expectedSalaryMax', 'jobType', 'availability', 'workingStatus', 'noticePeriodDays', 'jobPreference',
+  'note',
 ] as const;
 type FieldKey = (typeof FIELDS)[number];
 type FormState = Record<FieldKey, string>;
@@ -54,12 +57,34 @@ const STEPS: StepDef[] = [
   { key: 'resume', label: 'Resume', fields: [] },
   { key: 'job', label: 'Job Details', fields: ['expectedSalaryMin', 'expectedSalaryMax', 'jobType', 'availability', 'workingStatus', 'noticePeriodDays', 'jobPreference'] },
 ];
+// Recruiter (MIS) only: a private note that the worker never sees.
+const NOTE_STEP: StepDef = { key: 'note', label: 'Note', fields: ['note'] };
+const MAX_NOTE = 2000;
+
+/** The same form serves the feeder panel and the recruiter MIS panel. */
+export type WorkerFormVariant = 'feeder' | 'recruiter';
+const VARIANTS = {
+  feeder: {
+    api: feederApi,
+    base: '/feeder/workers',
+    keyPrefix: 'feeder',
+    uploader: 'feederResumeUploader',
+    steps: STEPS,
+  },
+  recruiter: {
+    api: misApi,
+    base: '/recruiter/mis',
+    keyPrefix: 'mis',
+    uploader: 'recruiterResumeUploader',
+    steps: [...STEPS, NOTE_STEP],
+  },
+} as const;
 
 const csv = (items?: (string | undefined)[]) => (items ?? []).filter(Boolean).join(', ');
 const splitCsv = (value: string) =>
   Array.from(new Set(value.split(/[,\n]/).map((v) => v.trim()).filter(Boolean)));
 
-function fromServer(w: FeederWorkerFull): FormState {
+function fromServer(w: MisWorkerFull): FormState {
   return {
     ...EMPTY_FORM,
     name: w.name ?? '',
@@ -88,6 +113,7 @@ function fromServer(w: FeederWorkerFull): FormState {
     workingStatus: w.workingStatus ?? '',
     noticePeriodDays: w.noticePeriodDays ? String(w.noticePeriodDays) : '',
     jobPreference: w.jobPreference ?? '',
+    note: w.recruiterNote?.note ?? '',
   };
 }
 
@@ -169,12 +195,15 @@ const LEVEL_LABEL: Record<string, string> = { TEN: '10th', TWELVE: '12th', DIPLO
 /*  Component                                                                 */
 /* -------------------------------------------------------------------------- */
 
-export function WorkerForm({ workerId }: { workerId?: string }) {
+export function WorkerForm({ workerId, variant = 'feeder' }: { workerId?: string; variant?: WorkerFormVariant }) {
+  const cfg = VARIANTS[variant];
+  const api = cfg.api;
+  const STEP_LIST: StepDef[] = [...cfg.steps];
   const router = useRouter();
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const isNew = !workerId;
-  const draftKey = `feeder-draft:${user?.id ?? 'anon'}:${workerId ?? 'new'}`;
+  const draftKey = `${cfg.keyPrefix}-draft:${user?.id ?? 'anon'}:${workerId ?? 'new'}`;
 
   const [stepIndex, setStepIndex] = useState(0);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
@@ -186,12 +215,12 @@ export function WorkerForm({ workerId }: { workerId?: string }) {
   const [replacingResume, setReplacingResume] = useState(false);
   const hydrated = useRef(false);
 
-  const workerQuery = useQuery<FeederWorkerFull>({
-    queryKey: ['feeder-worker', workerId],
-    queryFn: () => feederApi.worker(workerId!),
+  const workerQuery = useQuery<MisWorkerFull>({
+    queryKey: [`${cfg.keyPrefix}-worker`, workerId],
+    queryFn: () => api.worker(workerId!),
     enabled: !isNew,
   });
-  const worker: FeederWorkerFull | undefined = workerQuery.data;
+  const worker: MisWorkerFull | undefined = workerQuery.data;
 
   /* ---------- hydrate: server data first, then any unsaved local draft ---------- */
   useEffect(() => {
@@ -235,7 +264,7 @@ export function WorkerForm({ workerId }: { workerId?: string }) {
   const dirtyStep = (s: StepDef) => s.fields.some((k) => form[k] !== saved[k]) ||
     (s.key === 'education' && JSON.stringify(eduDraft) !== JSON.stringify(EMPTY_EDU)) ||
     (s.key === 'experience' && JSON.stringify(expDraft) !== JSON.stringify(EMPTY_EXP));
-  const anyDirty = STEPS.some(dirtyStep);
+  const anyDirty = STEP_LIST.some(dirtyStep);
 
   // Warn before closing the tab with unsaved changes.
   useEffect(() => {
@@ -277,9 +306,9 @@ export function WorkerForm({ workerId }: { workerId?: string }) {
 
   /* ---------- saving ---------- */
   const refreshWorker = async () => {
-    await queryClient.invalidateQueries({ queryKey: ['feeder-worker', workerId] });
-    queryClient.invalidateQueries({ queryKey: ['feeder-workers'] });
-    queryClient.invalidateQueries({ queryKey: ['feeder-stats'] });
+    await queryClient.invalidateQueries({ queryKey: [`${cfg.keyPrefix}-worker`, workerId] });
+    queryClient.invalidateQueries({ queryKey: [`${cfg.keyPrefix}-workers`] });
+    queryClient.invalidateQueries({ queryKey: [`${cfg.keyPrefix}-stats`] });
   };
 
   const markSaved = (step: StepDef) => setSaved((s) => ({ ...s, ...Object.fromEntries(step.fields.map((k) => [k, form[k]])) } as FormState));
@@ -298,19 +327,37 @@ export function WorkerForm({ workerId }: { workerId?: string }) {
       return toast.error('Enter the notice period in days');
     }
 
+    // The recruiter-only note has its own endpoint; an empty note removes it.
+    if (step.key === 'note') {
+      setBusy(true);
+      try {
+        const trimmed = form.note.trim();
+        await misApi.saveNote(workerId!, trimmed);
+        setForm((f) => ({ ...f, note: trimmed }));
+        setSaved((s) => ({ ...s, note: trimmed }));
+        await refreshWorker();
+        toast.success(trimmed ? 'Note saved' : 'Note removed');
+      } catch (error) {
+        toast.error(getApiErrorMessage(error, 'Could not save note'));
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
     setBusy(true);
     try {
       const payload = buildPayload(step.key, form);
       if (isNew) {
-        const created = await feederApi.createWorker(payload);
+        const created = await api.createWorker(payload);
         clearDraft();
-        queryClient.invalidateQueries({ queryKey: ['feeder-workers'] });
-        queryClient.invalidateQueries({ queryKey: ['feeder-stats'] });
+        queryClient.invalidateQueries({ queryKey: [`${cfg.keyPrefix}-workers`] });
+        queryClient.invalidateQueries({ queryKey: [`${cfg.keyPrefix}-stats`] });
         toast.success(form.email.trim() ? 'Profile created. A welcome email was sent to the worker.' : 'Profile created. Worker can log in with their mobile number (password = mobile number).');
-        router.replace(`/feeder/workers/${created.id}`);
+        router.replace(`${cfg.base}/${created.id}`);
         return;
       }
-      await feederApi.updateWorker(workerId!, payload);
+      await api.updateWorker(workerId!, payload);
       markSaved(step);
       await refreshWorker();
       toast.success(`${step.label} saved`);
@@ -325,7 +372,7 @@ export function WorkerForm({ workerId }: { workerId?: string }) {
     if (!eduDraft.qualificationId) return toast.error('Select a qualification');
     setBusy(true);
     try {
-      await feederApi.addEducation(workerId!, {
+      await api.addEducation(workerId!, {
         qualificationId: Number(eduDraft.qualificationId),
         institute: eduDraft.institute.trim() || undefined,
         passoutYear: eduDraft.passoutYear ? Number(eduDraft.passoutYear) : undefined,
@@ -345,7 +392,7 @@ export function WorkerForm({ workerId }: { workerId?: string }) {
     }
     setBusy(true);
     try {
-      await feederApi.addExperience(workerId!, {
+      await api.addExperience(workerId!, {
         companyName: expDraft.companyName.trim(),
         jobTitle: expDraft.jobTitle.trim(),
         fromDate: expDraft.fromDate,
@@ -366,7 +413,7 @@ export function WorkerForm({ workerId }: { workerId?: string }) {
   const removeResume = async () => {
     setBusy(true);
     try {
-      await feederApi.deleteResume(workerId!);
+      await api.deleteResume(workerId!);
       setReplacingResume(false);
       await refreshWorker();
       toast.success('Resume removed');
@@ -378,8 +425,8 @@ export function WorkerForm({ workerId }: { workerId?: string }) {
   const removeItem = async (kind: 'edu' | 'exp', id: string) => {
     setBusy(true);
     try {
-      if (kind === 'edu') await feederApi.deleteEducation(workerId!, id);
-      else await feederApi.deleteExperience(workerId!, id);
+      if (kind === 'edu') await api.deleteEducation(workerId!, id);
+      else await api.deleteExperience(workerId!, id);
       await refreshWorker();
     } catch (error) {
       toast.error(getApiErrorMessage(error, 'Could not delete'));
@@ -391,21 +438,21 @@ export function WorkerForm({ workerId }: { workerId?: string }) {
     return <div className="flex justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>;
   }
   if (!isNew && workerQuery.isError) {
-    return <Card className="p-8 text-center text-sm text-muted-foreground">Could not load this profile. It may not belong to you. <Link href="/feeder/workers" className="text-primary underline">Back to list</Link></Card>;
+    return <Card className="p-8 text-center text-sm text-muted-foreground">Could not load this profile. It may not belong to you. <Link href={cfg.base} className="text-primary underline">Back to list</Link></Card>;
   }
 
-  const step = STEPS[stepIndex];
+  const step = STEP_LIST[stepIndex];
   const locked = (s: StepDef) => isNew && s.key !== 'personal';
   const SaveButton = ({ label }: { label?: string }) => (
     <Button onClick={() => saveStep(step)} disabled={busy} className="gap-2">
       {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-      {label ?? (isNew && step.key === 'personal' ? 'Create profile' : 'Save')}
+      {label ?? (isNew && step.key === 'personal' ? 'Create profile' : step.key === 'note' ? 'Save note' : 'Save')}
     </Button>
   );
 
   return (
     <div className="space-y-6">
-      <Button asChild variant="ghost" size="sm" className="-ml-2 gap-1"><Link href="/feeder/workers"><ArrowLeft className="h-4 w-4" />Worker profiles</Link></Button>
+      <Button asChild variant="ghost" size="sm" className="-ml-2 gap-1"><Link href={cfg.base}><ArrowLeft className="h-4 w-4" />{variant === 'recruiter' ? 'MIS profiles' : 'Worker profiles'}</Link></Button>
 
       <PageHeader
         title={isNew ? 'Add Worker' : form.name || saved.name || 'Edit Worker'}
@@ -421,7 +468,7 @@ export function WorkerForm({ workerId }: { workerId?: string }) {
       )}
 
       <div className="flex flex-wrap gap-2">
-        {STEPS.map((s, i) => (
+        {STEP_LIST.map((s, i) => (
           <Button key={s.key} size="sm" variant={i === stepIndex ? 'default' : 'outline'} disabled={locked(s)} onClick={() => setStepIndex(i)} className="gap-2">
             {locked(s) && <Lock className="h-3 w-3" />}
             {i + 1}. {s.label}
@@ -544,7 +591,7 @@ export function WorkerForm({ workerId }: { workerId?: string }) {
             ) : (
               <div className="space-y-2">
                 <UploadDropzone
-                  endpoint="feederResumeUploader"
+                  endpoint={cfg.uploader}
                   headers={{
                     Authorization: typeof window !== 'undefined' && localStorage.getItem('auth-token')
                       ? `Bearer ${localStorage.getItem('auth-token')}`
@@ -589,14 +636,27 @@ export function WorkerForm({ workerId }: { workerId?: string }) {
           </div>
         )}
 
+        {step.key === 'note' && (
+          <div className="space-y-3">
+            <div className="flex items-start gap-2 rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm">
+              <Lock className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+              <p>This note is <strong>private</strong>. Only you and the admin can see it — the worker never sees it. You can edit it any time; saving an empty note removes it.</p>
+            </div>
+            <Field label="Recruiter note" hint={worker?.recruiterNote ? `Last updated ${formatDateTime(worker.recruiterNote.updatedAt)}` : 'No note yet.'}>
+              <Textarea rows={7} maxLength={MAX_NOTE} value={form.note} onChange={(e) => set('note', e.target.value)} placeholder="e.g. Met at walk-in drive. Good for CNC roles, wants Noida. Call after 5 PM." />
+            </Field>
+            <p className="text-right text-xs text-muted-foreground">{form.note.length}/{MAX_NOTE}</p>
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
           <Button variant="outline" disabled={stepIndex === 0} onClick={() => setStepIndex((i) => i - 1)}>Previous</Button>
           <div className="flex items-center gap-2">
             {step.key !== 'education' && step.key !== 'resume' && <SaveButton />}
-            {stepIndex < STEPS.length - 1 ? (
-              <Button variant="outline" disabled={locked(STEPS[stepIndex + 1])} onClick={() => setStepIndex((i) => i + 1)}>{isNew ? 'Skip' : 'Next'}</Button>
+            {stepIndex < STEP_LIST.length - 1 ? (
+              <Button variant="outline" disabled={locked(STEP_LIST[stepIndex + 1])} onClick={() => setStepIndex((i) => i + 1)}>{isNew ? 'Skip' : 'Next'}</Button>
             ) : (
-              <Button variant="outline" onClick={() => router.push('/feeder/workers')}>Finish</Button>
+              <Button variant="outline" onClick={() => router.push(cfg.base)}>Finish</Button>
             )}
           </div>
         </div>
